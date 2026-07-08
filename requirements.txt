@@ -1,6 +1,22 @@
+# Versions are pinned (==) once a package is actually installed and used.
+# Packages for future steps keep >= until then, and get pinned when first used.
+
 # Core RAG framework — chains together loaders, splitters, retrievers, LLMs
-langchain>=0.3
-langchain-community>=0.3
+langchain==1.3.11
+# Home of PyPDFLoader/TextLoader. Deprecated upstream, but no standalone
+# replacement package exists yet (checked 2026-07-03) — see PROJECT_LOG.md.
+langchain-community==0.4.2
+
+# PDF text extraction (used by PyPDFLoader)
+pypdf==6.14.2
+
+# Loads API keys from a local .env file into environment variables
+python-dotenv==1.2.2
+
+# Test runner
+pytest==9.1.1
+
+# --- Not installed yet; pinned when their step arrives ---
 
 # LLM provider (Claude). Swap in langchain-openai if using OpenAI instead.
 langchain-anthropic>=0.3
@@ -9,11 +25,5 @@ langchain-anthropic>=0.3
 chromadb>=0.5
 langchain-chroma>=0.2
 
-# PDF text extraction (used by LangChain's PyPDFLoader)
-pypdf>=5.0
-
 # Web UI
 streamlit>=1.40
-
-# Loads API keys from a local .env file into environment variables
-python-dotenv>=1.0

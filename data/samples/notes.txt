@@ -1,0 +1,12 @@
+Quick facts about tea (sample plain-text document)
+
+Tea is the second most consumed beverage in the world after water. All true
+tea comes from a single plant species, Camellia sinensis; the differences
+between green, black, oolong, and white tea come from how the leaves are
+processed after picking, mainly the degree of oxidation.
+
+Tea originated in southwest China, where it was used as a medicinal drink.
+The oldest physical evidence of tea was found in the tomb of Emperor Jing of
+Han, dating to the 2nd century BCE. Tea reached Europe in the 17th century,
+carried by Dutch and Portuguese traders, and became central to British
+culture in the 18th century.
