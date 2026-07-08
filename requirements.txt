@@ -1,0 +1,19 @@
+# Core RAG framework — chains together loaders, splitters, retrievers, LLMs
+langchain>=0.3
+langchain-community>=0.3
+
+# LLM provider (Claude). Swap in langchain-openai if using OpenAI instead.
+langchain-anthropic>=0.3
+
+# Vector database — stores chunk embeddings locally on disk
+chromadb>=0.5
+langchain-chroma>=0.2
+
+# PDF text extraction (used by LangChain's PyPDFLoader)
+pypdf>=5.0
+
+# Web UI
+streamlit>=1.40
+
+# Loads API keys from a local .env file into environment variables
+python-dotenv>=1.0
