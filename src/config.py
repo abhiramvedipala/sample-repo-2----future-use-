@@ -34,5 +34,18 @@ class Settings(BaseSettings):
     # Retrieval (src/retriever.py): how many chunks to fetch per question.
     top_k: int = 4
 
+    # Answer generation (src/qa_chain.py)
+    anthropic_api_key: str | None = None
+    # Haiku: fast and cheap. This task is mostly "read the provided context
+    # and answer honestly" rather than open-ended reasoning, so it doesn't
+    # need a larger model's extra capability — swap to a Sonnet model here
+    # for harder documents without touching qa_chain.py.
+    llm_model: str = "claude-haiku-4-5-20251001"
+    # 0 = always pick the most likely next token (deterministic-ish output).
+    # Grounded factual Q&A should give the same answer to the same question
+    # every time, not vary creatively run to run.
+    llm_temperature: float = 0.0
+    llm_timeout_seconds: float = 30.0
+
 
 settings = Settings()

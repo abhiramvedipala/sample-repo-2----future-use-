@@ -79,25 +79,54 @@ the document each answer came from.
     vs. 0.21–0.44 for unrelated chunks, a clear separation a later
     relevance-threshold step could use to filter noise
   - All 18 tests (loader + chunker + vectorstore + retriever) passing
-- [ ] Step 6 — Answer generation with citations (LLM call)
-- [ ] Step 7 — Streamlit UI
-- [ ] Step 8 — Polish: README, sample docs, error handling
+- [x] **Step 6 — Grounded answer generation** (2026-07-06)
+  - `src/config.py`: added `anthropic_api_key`, `llm_model` (default
+    `claude-haiku-4-5-20251001` — fast/cheap, sufficient for grounded
+    extractive Q&A over short documents), `llm_temperature` (0.0),
+    `llm_timeout_seconds` (30)
+  - `src/qa_chain.py`: `answer_question(question, k=None)` — retrieves
+    chunks (Step 5), builds a source/page-labeled context block, sends a
+    strict grounding system prompt + context + question to Claude via
+    `langchain-anthropic`, returns the answer text. Empty retrieval skips
+    the LLM call entirely (no context = nothing to ground on). Network/API
+    errors are caught broadly (deliberate — this is a third-party network
+    boundary) and turned into a message a user can act on, not a traceback
+  - Return value is answer text only for now — Step 7 will restructure
+    this into answer + machine-readable sources; keeping this step
+    strictly to grounding/generation, not citations, per the "one step at
+    a time" plan
+  - No Anthropic API key was available in this environment yet, so the LLM
+    call itself is mocked (`FakeLLM`) in `tests/test_qa_chain.py` — 4
+    passing tests verify the grounding system prompt, the labeled context
+    block, that the LLM's response text is returned, and clean error
+    handling on failure. **Still needs one live end-to-end run with a real
+    key before this step is considered fully verified** — flagged to
+    Abhiram, deferred to whenever a key is available
+  - All 22 tests (loader + chunker + vectorstore + retriever + qa_chain)
+    passing
+- [ ] Step 7 — Citations (structured sources: filename, page, snippet)
+- [ ] Step 8 — Streamlit UI
+- [ ] Step 9 — Polish: README, sample docs, error handling
 
-*(Steps 2–8 are a rough map, not a contract — we may reorder or split them.)*
+*(Steps 2–9 are a rough map, not a contract — we may reorder or split them.)*
 
 ## Currently in progress
 
-Nothing — Step 5 is complete and pushed.
+Step 6's code is complete, tested (mocked LLM), and pushed. **Outstanding:**
+a live end-to-end run with a real `ANTHROPIC_API_KEY` hasn't happened yet —
+do that before fully closing out Step 6, whenever a key is available on
+whichever device we're on.
 
 ## Next step
 
-**Step 6: Grounded answer generation (`src/qa_chain.py`).** First step that
-actually calls an LLM (Claude, via `langchain-anthropic` — add
-`llm_model`/`anthropic_api_key`/`temperature` to `config.py`). Strict
-system prompt: answer only from retrieved context, say "I don't know
-based on this document" otherwise. Temperature 0. try/except with timeout
-around the API call. This step needs a real Anthropic API key in `.env`
-to test end-to-end — flag that to Abhiram before writing code.
+**Step 7: Citations (`src/qa_chain.py`, extended).** Change
+`answer_question`'s return value from a plain string to a structured
+result carrying the answer text plus a list of sources (filename, page,
+chunk snippet, score) pulled straight from the retrieval metadata Step 6
+already has in hand — not asked of the LLM. Then, whenever a real
+`ANTHROPIC_API_KEY` is available: run one live end-to-end question against
+the sample docs to verify Step 6 + 7 together before calling either fully
+done.
 
 ## Decisions made (and why)
 
@@ -116,6 +145,10 @@ to test end-to-end — flag that to Abhiram before writing code.
 | 2026-07-03 | Embeddings default to **local sentence-transformers**, OpenAI kept as a swappable option | Confirmed first: Anthropic/Claude has no embeddings API, so this was never a Claude-vs-OpenAI choice. No API key was configured in this environment, and Abhiram chose free/local over pausing to get an OpenAI key — lets the whole pipeline run and be tested end-to-end today, at zero cost. Tradeoff recorded for the interview: local is free/offline but a notch below OpenAI's embedding quality, and pulls in `torch` (~large install). |
 | 2026-07-03 | Chunk IDs = sha256(source + page + start_index) | Deterministic — same chunk always gets the same ID, so re-ingesting a file upserts instead of duplicating. Verified empirically that `Chroma.add_documents` upserts on a repeated ID rather than erroring or duplicating. Known limitation: if chunk_size/overlap settings change, old chunks' IDs won't match new ones and both will coexist — acceptable since the requirement was "re-uploading the *same* file," not "changing chunking settings." |
 | 2026-07-03 | `Chroma` collection pinned to `hnsw:space: cosine` | Found while building Step 5: Chroma's default is raw Euclidean distance, not cosine similarity, and the "normalized relevance score" helper silently produces out-of-range values if the collection isn't explicitly cosine. Pinning it makes retrieval scores match the cosine-similarity mental model taught in Step 4, not a different metric that happens to rank results the same way. Safe to change now since no real (non-demo) data was ever persisted. |
+| 2026-07-06 | Default LLM is `claude-haiku-4-5-20251001`, not a larger Sonnet/Opus model | Grounded Q&A over short retrieved chunks is mostly "read this and answer honestly," not open-ended reasoning — Haiku is fast and cheap and well-suited to that. `llm_model` is one config field, swappable per-question workload without touching `qa_chain.py`. |
+| 2026-07-06 | `answer_question()` returns plain text in Step 6; sources deferred to Step 7 | Retrieval metadata needed for citations is already available in this step, but returning it now would blend two roadmap steps into one and skip the checkpoint in between. Keeping Step 6 to grounding/generation only, and Step 7 to restructuring the return value into answer+sources, keeps each step small and independently explainable. |
+| 2026-07-06 | Step 6's LLM call is tested with a mocked `FakeLLM`, not a real Anthropic API call | No API key was available in this environment. Mocking lets the prompt-building and error-handling logic be fully tested (fast, free, deterministic) without blocking on key setup. Explicitly tracked as outstanding: a real end-to-end run is still owed before Step 6 is considered fully verified, not just unit-tested. |
+| 2026-07-06 | Broad `except Exception` around the Anthropic API call | This is a boundary to a third-party network service; failures can originate from auth, rate limits, network drops, or timeouts — layers we don't control and shouldn't need to enumerate individually. The one thing that matters at this boundary is: never show a raw traceback to the user, always show an actionable message. |
 
 ## Session-start ritual (for Claude)
 
