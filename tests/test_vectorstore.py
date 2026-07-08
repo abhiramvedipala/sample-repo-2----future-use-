@@ -10,7 +10,7 @@ Run from the rag-document-qa/ directory with:  .venv/bin/python -m pytest
 from langchain_core.documents import Document
 
 from src.config import settings
-from src.vectorstore import chunk_id, get_vectorstore, ingest_documents
+from src.vectorstore import chunk_id, document_count, get_vectorstore, ingest_documents
 
 
 def _sample_chunks() -> list[Document]:
@@ -60,3 +60,18 @@ def test_semantic_search_finds_meaning_not_just_keywords(tmp_path, monkeypatch):
     results = store.similarity_search("Which country grows the most coffee beans?", k=1)
 
     assert results[0].metadata["source"] == "coffee_history.pdf"
+
+
+def test_document_count_reflects_the_persistent_store(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "persist_directory", str(tmp_path))
+    monkeypatch.setattr(settings, "collection_name", "test_count")
+
+    assert document_count() == 0  # nothing ingested yet
+
+    ingest_documents(_sample_chunks())
+
+    assert document_count() == 2
+
+    ingest_documents(_sample_chunks())  # re-ingest same chunks (upsert)
+
+    assert document_count() == 2  # still 2, not 4

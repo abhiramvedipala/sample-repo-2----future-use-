@@ -124,30 +124,71 @@ the document each answer came from.
     scores and text snippets) — exactly the shape Step 8's UI will render
   - All 23 tests (loader + chunker + vectorstore + retriever + qa_chain)
     passing
-- [ ] Step 8 — Streamlit UI
+- [x] **Step 8 — Streamlit UI** (2026-07-06)
+  - `app/main.py`: file uploader (PDF/txt, extension + 20MB size
+    validation) → "Add to knowledge base" button with a spinner → chat
+    interface (`st.chat_message` + `session_state` for history). Each
+    answer streams token-by-token via `st.write_stream`; a real answer
+    shows an expandable "Sources" section (filename, page, similarity
+    score, snippet) built from `Answer`/`Source` — nothing new to compute,
+    Step 7 already did the hard part
+  - `src/qa_chain.py`: added `stream_answer()` (generator-based twin of
+    `answer_question()` — same grounding/error handling, yields tokens
+    instead of returning one string) and `is_grounded_answer()` (a shared
+    check so the UI knows not to render a "Sources" section under an "I
+    don't know" or connection-error message). New sentinel constants
+    `NO_ANSWER_MESSAGE` / `ERROR_MESSAGE_PREFIX` keep both functions and
+    the check in agreement on exact wording
+  - `src/vectorstore.py`: added `document_count()` — checks the real
+    persistent Chroma store (via the public `.get()` API) rather than a
+    `session_state` flag, so "has anything been ingested" survives an app
+    restart, matching the whole point of persistence from Step 4
+  - Edge cases handled explicitly: no document ingested (checked
+    proactively, before calling the LLM, with a distinct message from
+    qa_chain's own "I don't know"), empty/whitespace-only question,
+    missing `ANTHROPIC_API_KEY` (proactive sidebar warning, plus the
+    existing graceful failure if ignored), wrong file type or oversized
+    upload, and any LLM/network failure mid-stream
+  - **Found and fixed a real bug while testing in a live browser (not just
+    unit tests)**: `streamlit run app/main.py` sets `app/`, not
+    `rag-document-qa/`, as the import root, so `from src.xxx import ...`
+    raised `ModuleNotFoundError` even though the exact same imports work
+    fine under pytest/a plain shell. Fixed with an explicit
+    `sys.path.insert(0, ...)` for the project root before any `src`
+    import — the standard fix for this exact Streamlit + src-layout
+    combination
+  - Verified in an actual browser via Playwright (not just described):
+    screenshotted upload → ingest → chat flow; confirmed the "no document
+    yet" guidance message, the missing-API-key sidebar warning, and a
+    clean (no traceback) `ValidationError` message in the chat when a
+    question was asked with no key configured
+  - `tests/test_qa_chain.py`: 5 new tests for `stream_answer` and
+    `is_grounded_answer` (10 total in the file).
+    `tests/test_vectorstore.py`: 1 new test for `document_count()` (4
+    total). All 29 tests passing
+  - Streamlit pinned to the installed version (1.59.0) in `requirements.txt`
 - [ ] Step 9 — Polish: README, sample docs, error handling
 
 *(Steps 2–9 are a rough map, not a contract — we may reorder or split them.)*
 
 ## Currently in progress
 
-Steps 6 and 7's code is complete, tested (mocked LLM), and pushed.
-**Outstanding:** a live end-to-end run with a real `ANTHROPIC_API_KEY`
-hasn't happened yet — do that before fully closing out Steps 6 and 7,
-whenever a key is available on whichever device we're on.
+Step 8's code is complete, tested (unit tests + live Playwright browser
+run), and pushed. **Outstanding:** a live end-to-end run with a real
+`ANTHROPIC_API_KEY` still hasn't happened — do that (in the browser, not
+just a script) before fully closing out Steps 6, 7, and 8, whenever a key
+is available on whichever device we're on.
 
 ## Next step
 
-**Step 8: Streamlit UI (`app/main.py`).** File uploader (PDF/txt, with
-type/size validation) → "ingest" button with a spinner → chat-style Q&A
-using `st.chat_message` and `session_state` for history. Each answer shows
-an expandable "Sources" section (now trivial — `Answer.sources` already has
-everything needed). Stream the LLM response token-by-token if
-`langchain-anthropic` supports it. Handle edge cases: no document
-uploaded, empty question, missing API key, API failure. Also: whenever a
-real `ANTHROPIC_API_KEY` is available, run one live end-to-end question
-against the sample docs to verify Steps 6+7 together before calling
-either fully done (still outstanding).
+**Step 9: Polish & ship.** Proper public-facing `README.md` (what it does,
+a text architecture diagram: upload → chunk → embed → store → retrieve →
+generate → cite, setup instructions from a fresh clone, `.env.example`
+usage, screenshots, a short "design decisions" section pulled from this
+log). Run through the full flow once end-to-end with a sample PDF — this
+time with a **real** `ANTHROPIC_API_KEY` — and fix anything broken. Make
+sure tests still pass, then final commit + push. This also closes out the
+outstanding item from Steps 6-8: the first real (non-mocked) Claude call.
 
 ## Decisions made (and why)
 
@@ -172,6 +213,10 @@ either fully done (still outstanding).
 | 2026-07-06 | Broad `except Exception` around the Anthropic API call | This is a boundary to a third-party network service; failures can originate from auth, rate limits, network drops, or timeouts — layers we don't control and shouldn't need to enumerate individually. The one thing that matters at this boundary is: never show a raw traceback to the user, always show an actionable message. |
 | 2026-07-06 | Citations built from retrieval metadata (`_build_sources()`), never parsed from the LLM's answer text | Asking an LLM to state its own sources means trusting it to correctly recall/transcribe a filename and page number inside generated text — a second opportunity to hallucinate, layered on top of the first. Metadata attached in Step 2 and carried through Steps 3-5 can't be wrong this way, because it's copied, never regenerated. Proved directly with a test where the fake LLM's text names a source that doesn't exist, and `result.sources` is unaffected. |
 | 2026-07-06 | `SNIPPET_MAX_CHARS = 300` is a plain module constant in `qa_chain.py`, not a `config.py` setting | It's a display-formatting choice (how much text to show under an expandable "Sources" section later), not a pipeline behavior a user would realistically want to tune per environment — unlike `chunk_size` or `top_k`, which directly change retrieval/generation quality. |
+| 2026-07-06 | `document_count()` reads the real persistent Chroma store, not a Streamlit `session_state` flag | The whole point of persistence (Step 4) is that ingested data survives an app restart; a session-only flag would forget that and incorrectly re-show "no documents yet" after every restart even though the vector store still has data on disk. |
+| 2026-07-06 | "No document ingested" is checked explicitly in the UI, before calling `stream_answer` at all, rather than relying on qa_chain's own empty-retrieval "I don't know" fallback | The two situations are semantically different even though qa_chain's fallback would technically handle both: "the document doesn't say" (a legitimate grounded non-answer) vs. "there is no document to search" (a setup problem). Conflating them would confuse a first-time user into thinking something is broken with a real document. |
+| 2026-07-06 | Added `stream_answer()` alongside `answer_question()` instead of replacing it | Streaming needs a generator (`_tokens()`), which changes the calling contract (caller must fully drain it) in a way that would be a regression for any test or script wanting a plain string back. Keeping both means Step 6/7's existing tests and demo scripts still work unchanged, and the UI opts into streaming specifically. |
+| 2026-07-06 | **Bug found via live browser testing, not caught by unit tests**: `streamlit run app/main.py` needs an explicit `sys.path` fix for `src` imports to resolve | Streamlit sets the *script's own directory* as the import root, not the invocation directory — so `from src.xxx import ...` works under pytest/a plain shell (run from `rag-document-qa/`) but fails under `streamlit run app/main.py`. No unit test would have caught this since tests don't launch Streamlit; caught by actually running the app in a browser via Playwright, which is why that step wasn't skipped. |
 
 ## Session-start ritual (for Claude)
 

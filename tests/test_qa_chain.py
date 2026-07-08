@@ -15,7 +15,7 @@ import src.qa_chain as qa_chain
 from src.chunker import chunk_documents
 from src.config import settings
 from src.loader import load_document
-from src.qa_chain import answer_question
+from src.qa_chain import answer_question, is_grounded_answer, stream_answer
 from src.vectorstore import ingest_documents
 
 SAMPLES = Path(__file__).resolve().parent.parent / "data" / "samples"
@@ -34,6 +34,16 @@ class FakeLLM:
         if self.raise_exc:
             raise self.raise_exc
         return type("Response", (), {"content": self.content})()
+
+    def stream(self, messages):
+        self.last_messages = messages
+        # Real ChatAnthropic.stream() raises on ITERATION, not on the call
+        # that creates the generator -- mirror that here rather than
+        # raising eagerly, since qa_chain's error handling depends on it.
+        for word in self.content.split(" "):
+            if self.raise_exc:
+                raise self.raise_exc
+            yield type("Chunk", (), {"content": word + " "})()
 
 
 def _ingest_sample_docs(monkeypatch, tmp_path, collection_name: str):
@@ -113,3 +123,71 @@ def test_llm_failure_returns_a_clean_message_and_no_sources(tmp_path, monkeypatc
     assert "couldn't get an answer" in result.text
     assert "TimeoutError" in result.text
     assert result.sources == []
+
+
+def test_is_grounded_answer_distinguishes_real_answers_from_refusals_and_errors():
+    assert is_grounded_answer("Luigi Bezzera patented it in 1901.") is True
+    assert is_grounded_answer("I don't know based on this document.") is False
+    assert (
+        is_grounded_answer("Sorry, I couldn't get an answer right now (Timeout).")
+        is False
+    )
+
+
+def test_stream_answer_yields_full_text_and_matching_sources(tmp_path, monkeypatch):
+    _ingest_sample_docs(monkeypatch, tmp_path, "test_qa_stream")
+    fake = FakeLLM(content="Luigi Bezzera patented it in 1901.")
+    monkeypatch.setattr(qa_chain, "get_llm", lambda: fake)
+
+    token_iterator, sources = stream_answer(
+        "Who patented an early espresso machine?", k=2
+    )
+    full_text = "".join(token_iterator)
+
+    assert full_text.strip() == "Luigi Bezzera patented it in 1901."
+    assert len(sources) == 2
+    assert sources[0].source == "coffee_history.pdf"
+    assert sources[0].page == 3
+
+
+def test_stream_answer_sources_are_ready_before_the_stream_is_drained(
+    tmp_path, monkeypatch
+):
+    # Sources come from retrieval, which finishes before any LLM call --
+    # a UI should be able to render the "Sources" section's data without
+    # waiting on the (potentially slow) token stream to finish first.
+    _ingest_sample_docs(monkeypatch, tmp_path, "test_qa_stream_sources_early")
+    fake = FakeLLM(content="Luigi Bezzera patented it in 1901.")
+    monkeypatch.setattr(qa_chain, "get_llm", lambda: fake)
+
+    token_iterator, sources = stream_answer("Who patented an espresso machine?", k=1)
+
+    assert len(sources) == 1  # available immediately, iterator untouched
+    assert "".join(token_iterator)  # now drain it
+
+
+def test_stream_answer_with_no_context_yields_i_dont_know_and_no_sources(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(settings, "persist_directory", str(tmp_path))
+    monkeypatch.setattr(settings, "collection_name", "test_qa_stream_empty")
+
+    token_iterator, sources = stream_answer("Who invented espresso?")
+
+    assert "".join(token_iterator) == "I don't know based on this document."
+    assert sources == []
+
+
+def test_stream_answer_error_during_streaming_yields_clean_message(
+    tmp_path, monkeypatch
+):
+    _ingest_sample_docs(monkeypatch, tmp_path, "test_qa_stream_error")
+    fake = FakeLLM(raise_exc=ConnectionError("network unreachable"))
+    monkeypatch.setattr(qa_chain, "get_llm", lambda: fake)
+
+    token_iterator, _sources = stream_answer("Who patented an espresso machine?")
+    full_text = "".join(token_iterator)
+
+    assert "couldn't get an answer" in full_text
+    assert "ConnectionError" in full_text
+    assert is_grounded_answer(full_text) is False

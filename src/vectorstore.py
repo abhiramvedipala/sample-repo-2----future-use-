@@ -107,3 +107,16 @@ def ingest_documents(chunks: list[Document]) -> dict[str, int]:
 
     store.add_documents(chunks, ids=ids)
     return {"new": new_count, "updated": updated_count}
+
+
+def document_count() -> int:
+    """How many chunks are currently stored.
+
+    Used by the UI (Step 8) to know whether anything has been ingested yet
+    — checking the real persistent store rather than a Streamlit
+    session_state flag, since the store (unlike session state) survives
+    an app restart. `include=[]` skips fetching embeddings/text/metadata
+    for every chunk since we only need the count.
+    """
+    store = get_vectorstore()
+    return len(store.get(include=[])["ids"])

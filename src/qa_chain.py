@@ -18,6 +18,7 @@ a model asked about something the document never mentions will often
 invent a plausible-sounding answer rather than leave the field blank.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from langchain_anthropic import ChatAnthropic
@@ -32,6 +33,12 @@ from src.retriever import retrieve
 # real reason a user would need to tune this, so it's a plain constant
 # rather than another config.py setting.
 SNIPPET_MAX_CHARS = 300
+
+# Sentinel text for the two "no real, grounded answer" outcomes. Defined
+# once here (not just inline strings) so both answer_question/stream_answer
+# and is_grounded_answer() below always agree on the exact wording.
+NO_ANSWER_MESSAGE = "I don't know based on this document."
+ERROR_MESSAGE_PREFIX = "Sorry, I couldn't get an answer right now"
 
 
 @dataclass
@@ -124,6 +131,24 @@ def get_llm() -> ChatAnthropic:
     )
 
 
+def _error_message(exc: Exception) -> str:
+    return (
+        f"{ERROR_MESSAGE_PREFIX} ({type(exc).__name__}). "
+        "Please check your API key and connection, then try again."
+    )
+
+
+def is_grounded_answer(text: str) -> bool:
+    """True if `text` is a real, source-backed answer — not a refusal or error.
+
+    Callers that display sources alongside an answer (the Streamlit UI in
+    Step 8) use this to decide whether a "Sources" section makes sense: it
+    doesn't, for "I don't know" or a connection-error message, even though
+    retrieval may have technically found chunks in the error case.
+    """
+    return text != NO_ANSWER_MESSAGE and not text.startswith(ERROR_MESSAGE_PREFIX)
+
+
 def answer_question(question: str, k: int | None = None) -> Answer:
     """Answer `question` using only retrieved chunks.
 
@@ -137,7 +162,7 @@ def answer_question(question: str, k: int | None = None) -> Answer:
     """
     retrieved = retrieve(question, k=k)
     if not retrieved:
-        return Answer(text="I don't know based on this document.", sources=[])
+        return Answer(text=NO_ANSWER_MESSAGE, sources=[])
 
     context = _build_context_block(retrieved)
     user_message = f"Context:\n{context}\n\nQuestion: {question}"
@@ -153,12 +178,57 @@ def answer_question(question: str, k: int | None = None) -> Answer:
         # from many layers we don't control (bad/missing API key, rate
         # limits, network drop, timeout). A student portfolio app should
         # fail with a message a user can act on, not a raw traceback.
-        return Answer(
-            text=(
-                f"Sorry, I couldn't get an answer right now ({type(exc).__name__}). "
-                "Please check your API key and connection, then try again."
-            ),
-            sources=[],
-        )
+        return Answer(text=_error_message(exc), sources=[])
 
     return Answer(text=response.content, sources=_build_sources(retrieved))
+
+
+def stream_answer(
+    question: str, k: int | None = None
+) -> tuple[Iterator[str], list[Source]]:
+    """Like answer_question, but yields the answer text incrementally.
+
+    Returns (token_iterator, sources). Streaming exists purely for
+    perceived performance: Claude generates a full answer token by token
+    regardless, and normally we wait for every token before showing
+    anything. With streaming, the UI (Step 8) can print each token as it
+    arrives via st.write_stream — the user starts reading a sentence while
+    the rest is still being generated, instead of watching a blank spinner
+    for the same total duration.
+
+    `sources` is available immediately (retrieval already finished before
+    any LLM call starts) — the caller doesn't need to wait for the stream
+    to end to know what was retrieved. It reflects what retrieval found,
+    not whether generation succeeds; check `is_grounded_answer()` on the
+    fully-drained text before deciding whether showing sources makes sense.
+    The caller MUST fully consume token_iterator (e.g. via st.write_stream)
+    to get the complete answer text.
+    """
+    retrieved = retrieve(question, k=k)
+    if not retrieved:
+        return iter([NO_ANSWER_MESSAGE]), []
+
+    context = _build_context_block(retrieved)
+    user_message = f"Context:\n{context}\n\nQuestion: {question}"
+    sources = _build_sources(retrieved)
+
+    def _tokens() -> Iterator[str]:
+        # get_llm() and llm.stream() are both called INSIDE this generator
+        # function, so neither runs until the caller starts iterating —
+        # meaning a bad API key or a network failure only surfaces here,
+        # on the first `next()`, not when stream_answer() itself is called.
+        # try/except has to wrap the iteration itself for the same reason.
+        try:
+            llm = get_llm()
+            for chunk in llm.stream(
+                [
+                    SystemMessage(content=SYSTEM_PROMPT),
+                    HumanMessage(content=user_message),
+                ]
+            ):
+                if chunk.content:
+                    yield chunk.content
+        except Exception as exc:
+            yield _error_message(exc)
+
+    return _tokens(), sources
