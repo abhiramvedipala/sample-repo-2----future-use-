@@ -60,7 +60,25 @@ the document each answer came from.
   - Live demo run end-to-end: printed a real 384-dim embedding vector,
     ingested sample docs twice, confirmed vector count didn't grow
   - All 14 tests (loader + chunker + vectorstore) passing
-- [ ] Step 5 — Retrieval (find relevant chunks for a question)
+- [x] **Step 5 — Retrieval** (2026-07-03)
+  - `src/config.py`: added `top_k` (default 4)
+  - `src/retriever.py`: `retrieve(query, k=None)` wraps
+    `similarity_search_with_relevance_scores`, returns `[(Document, score)]`
+  - **Fixed a real gap found while building this step**: `src/vectorstore.py`'s
+    `get_vectorstore()` didn't pin a distance metric, so Chroma defaulted to
+    raw Euclidean ("l2") — not the cosine similarity we taught in Step 4.
+    Asking for "relevance scores" on top of that produced values outside
+    [0, 1] with a warning. Fixed by passing
+    `collection_metadata={"hnsw:space": "cosine"}` at collection creation,
+    confirmed empirically (scores now land in [0, 1], no warning)
+  - `tests/test_retriever.py`: 4 passing tests — retrieves the right page by
+    meaning (query shares no words with source text), `k` controls result
+    count, default `k` reads from `settings.top_k`, results sorted by score
+  - Live demo: real question ("Who invented the espresso machine?", doc only
+    ever says "patented") against the sample docs — top result scored 0.67
+    vs. 0.21–0.44 for unrelated chunks, a clear separation a later
+    relevance-threshold step could use to filter noise
+  - All 18 tests (loader + chunker + vectorstore + retriever) passing
 - [ ] Step 6 — Answer generation with citations (LLM call)
 - [ ] Step 7 — Streamlit UI
 - [ ] Step 8 — Polish: README, sample docs, error handling
@@ -69,15 +87,17 @@ the document each answer came from.
 
 ## Currently in progress
 
-Nothing — Step 4 is complete and pushed.
+Nothing — Step 5 is complete and pushed.
 
 ## Next step
 
-**Step 5: Retrieval (`src/retriever.py`).** Top-k similarity search (k
-configurable, default 4) returning chunks with similarity scores and
-metadata. Add `top_k` to `config.py`. Run a real test question against
-the sample docs and show the retrieved chunks + scores before any LLM is
-involved, so retrieval quality can be checked by eye.
+**Step 6: Grounded answer generation (`src/qa_chain.py`).** First step that
+actually calls an LLM (Claude, via `langchain-anthropic` — add
+`llm_model`/`anthropic_api_key`/`temperature` to `config.py`). Strict
+system prompt: answer only from retrieved context, say "I don't know
+based on this document" otherwise. Temperature 0. try/except with timeout
+around the API call. This step needs a real Anthropic API key in `.env`
+to test end-to-end — flag that to Abhiram before writing code.
 
 ## Decisions made (and why)
 
@@ -95,6 +115,7 @@ involved, so retrieval quality can be checked by eye.
 | 2026-07-03 | `add_start_index=True` on the splitter | Free flag, gives every chunk an exact character offset in its source page — strengthens the citation metadata from Step 2 at no extra cost. |
 | 2026-07-03 | Embeddings default to **local sentence-transformers**, OpenAI kept as a swappable option | Confirmed first: Anthropic/Claude has no embeddings API, so this was never a Claude-vs-OpenAI choice. No API key was configured in this environment, and Abhiram chose free/local over pausing to get an OpenAI key — lets the whole pipeline run and be tested end-to-end today, at zero cost. Tradeoff recorded for the interview: local is free/offline but a notch below OpenAI's embedding quality, and pulls in `torch` (~large install). |
 | 2026-07-03 | Chunk IDs = sha256(source + page + start_index) | Deterministic — same chunk always gets the same ID, so re-ingesting a file upserts instead of duplicating. Verified empirically that `Chroma.add_documents` upserts on a repeated ID rather than erroring or duplicating. Known limitation: if chunk_size/overlap settings change, old chunks' IDs won't match new ones and both will coexist — acceptable since the requirement was "re-uploading the *same* file," not "changing chunking settings." |
+| 2026-07-03 | `Chroma` collection pinned to `hnsw:space: cosine` | Found while building Step 5: Chroma's default is raw Euclidean distance, not cosine similarity, and the "normalized relevance score" helper silently produces out-of-range values if the collection isn't explicitly cosine. Pinning it makes retrieval scores match the cosine-similarity mental model taught in Step 4, not a different metric that happens to rank results the same way. Safe to change now since no real (non-demo) data was ever persisted. |
 
 ## Session-start ritual (for Claude)
 

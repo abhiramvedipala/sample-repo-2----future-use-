@@ -31,5 +31,8 @@ class Settings(BaseSettings):
     persist_directory: str = "chroma_db"
     collection_name: str = "documents"
 
+    # Retrieval (src/retriever.py): how many chunks to fetch per question.
+    top_k: int = 4
+
 
 settings = Settings()

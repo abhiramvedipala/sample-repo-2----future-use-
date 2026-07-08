@@ -68,6 +68,13 @@ def get_vectorstore() -> Chroma:
         collection_name=settings.collection_name,
         embedding_function=get_embedding_function(),
         persist_directory=settings.persist_directory,
+        # Chroma's default distance metric is raw Euclidean ("l2"), not the
+        # cosine similarity we taught in Step 4 — and it's set once, at
+        # collection creation, not per-query. Pinning it to "cosine" here
+        # means the scores retriever.py hands back later are the same
+        # cosine similarity concept end to end, not a different metric that
+        # happens to also rank results.
+        collection_metadata={"hnsw:space": "cosine"},
     )
 
 
