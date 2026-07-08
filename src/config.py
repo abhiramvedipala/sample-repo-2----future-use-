@@ -4,9 +4,9 @@ Every other module imports `settings` from here instead of reading
 os.environ or hardcoding numbers directly. See PROJECT_LOG.md for why.
 
 Settings are added here as the step that needs them arrives — chunk_size
-and chunk_overlap now (Step 3), persist_directory and embedding model in
-Step 4, top_k in Step 5, LLM model name/API key in Step 6. An empty
-settings file with no readers would just be speculative scaffolding.
+and chunk_overlap (Step 3), embeddings/vector store settings now (Step 4),
+top_k in Step 5, LLM model name/API key in Step 6. An empty settings file
+with no readers would just be speculative scaffolding.
 """
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,6 +18,18 @@ class Settings(BaseSettings):
     # Chunking (src/chunker.py)
     chunk_size: int = 1000
     chunk_overlap: int = 200
+
+    # Embeddings + vector store (src/vectorstore.py)
+    # "local" runs sentence-transformers on this machine, free, no API key.
+    # "openai" calls OpenAI's API, small per-token cost, needs openai_api_key.
+    embedding_provider: str = "local"
+    local_embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    openai_embedding_model: str = "text-embedding-3-small"
+    openai_api_key: str | None = None
+
+    # Where ChromaDB writes its on-disk index, and what collection to use.
+    persist_directory: str = "chroma_db"
+    collection_name: str = "documents"
 
 
 settings = Settings()

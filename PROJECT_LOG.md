@@ -42,7 +42,24 @@ the document each answer came from.
     sentence mid-word to satisfy it), so a boundary can occasionally have
     zero overlap; verified only whitespace is ever skipped, never content
   - All 11 tests (loader + chunker) passing
-- [ ] Step 4 — Embeddings + ChromaDB (store chunks as vectors)
+- [x] **Step 4 — Embeddings + vector store** (2026-07-03)
+  - `src/config.py`: added `embedding_provider` ("local"/"openai"),
+    `local_embedding_model`, `openai_embedding_model`, `openai_api_key`,
+    `persist_directory`, `collection_name`
+  - `src/vectorstore.py`: `get_embedding_function()` (swappable local
+    sentence-transformers vs OpenAI, openai import deferred so it's not a
+    hard dependency), `get_vectorstore()` (persistent Chroma), `chunk_id()`
+    (deterministic sha256 of source+page+start_index), `ingest_documents()`
+    (idempotent upsert, reports `{"new": n, "updated": m}`)
+  - `tests/test_vectorstore.py`: 3 passing tests using the real local model
+    and a real temp Chroma DB (no mocking) — deterministic IDs, idempotent
+    re-ingest (verified count stays constant), semantic search (query
+    shares no words with source text, still retrieves the right chunk)
+  - Verified empirically (not assumed) that LangChain's `Chroma.add_documents`
+    upserts by ID rather than erroring/duplicating on repeat IDs
+  - Live demo run end-to-end: printed a real 384-dim embedding vector,
+    ingested sample docs twice, confirmed vector count didn't grow
+  - All 14 tests (loader + chunker + vectorstore) passing
 - [ ] Step 5 — Retrieval (find relevant chunks for a question)
 - [ ] Step 6 — Answer generation with citations (LLM call)
 - [ ] Step 7 — Streamlit UI
@@ -52,15 +69,15 @@ the document each answer came from.
 
 ## Currently in progress
 
-Nothing — Step 3 is complete and pushed.
+Nothing — Step 4 is complete and pushed.
 
 ## Next step
 
-**Step 4: Embeddings + vector store (`src/vectorstore.py`).** Turn chunks
-into embeddings and store them in a persistent ChromaDB collection. Add
-`persist_directory` and embedding-model settings to `config.py`. Ingest
-must be idempotent (deterministic IDs from hash of source+page+chunk
-index) so re-uploading the same file doesn't duplicate chunks.
+**Step 5: Retrieval (`src/retriever.py`).** Top-k similarity search (k
+configurable, default 4) returning chunks with similarity scores and
+metadata. Add `top_k` to `config.py`. Run a real test question against
+the sample docs and show the retrieved chunks + scores before any LLM is
+involved, so retrieval quality can be checked by eye.
 
 ## Decisions made (and why)
 
@@ -76,6 +93,8 @@ index) so re-uploading the same file doesn't duplicate chunks.
 | 2026-07-03 | Sample PDF has distinct facts per page | Lets us ask a test question later and *know* which page retrieval should return — retrieval quality becomes verifiable by eye. |
 | 2026-07-03 | `config.py` fields added incrementally, one step at a time | Only `chunk_size`/`chunk_overlap` exist so far because they're the only settings anything reads. Adding unused fields (top_k, model name) now would be speculative config with no consumer — same reasoning as deferring config.py itself in Step 2. |
 | 2026-07-03 | `add_start_index=True` on the splitter | Free flag, gives every chunk an exact character offset in its source page — strengthens the citation metadata from Step 2 at no extra cost. |
+| 2026-07-03 | Embeddings default to **local sentence-transformers**, OpenAI kept as a swappable option | Confirmed first: Anthropic/Claude has no embeddings API, so this was never a Claude-vs-OpenAI choice. No API key was configured in this environment, and Abhiram chose free/local over pausing to get an OpenAI key — lets the whole pipeline run and be tested end-to-end today, at zero cost. Tradeoff recorded for the interview: local is free/offline but a notch below OpenAI's embedding quality, and pulls in `torch` (~large install). |
+| 2026-07-03 | Chunk IDs = sha256(source + page + start_index) | Deterministic — same chunk always gets the same ID, so re-ingesting a file upserts instead of duplicating. Verified empirically that `Chroma.add_documents` upserts on a repeated ID rather than erroring or duplicating. Known limitation: if chunk_size/overlap settings change, old chunks' IDs won't match new ones and both will coexist — acceptable since the requirement was "re-uploading the *same* file," not "changing chunking settings." |
 
 ## Session-start ritual (for Claude)
 

@@ -22,14 +22,23 @@ python-dotenv==1.2.2
 # Test runner
 pytest==9.1.1
 
+# Vector database — stores chunk embeddings locally on disk (persistent)
+chromadb==1.5.9
+langchain-chroma==1.1.0
+
+# Local embedding model (default: EMBEDDING_PROVIDER=local). Free, offline,
+# no API key. sentence-transformers pulls in torch, so this is a larger
+# install than the OpenAI path — that size is the local/hosted tradeoff.
+langchain-huggingface==1.2.2
+sentence-transformers==5.6.0
+
 # --- Not installed yet; pinned when their step arrives ---
 
-# LLM provider (Claude). Swap in langchain-openai if using OpenAI instead.
+# LLM provider (Claude), used for answer generation in Step 6.
 langchain-anthropic>=0.3
 
-# Vector database — stores chunk embeddings locally on disk
-chromadb>=0.5
-langchain-chroma>=0.2
+# Only needed if EMBEDDING_PROVIDER=openai in .env (see src/vectorstore.py).
+# langchain-openai>=0.2
 
 # Web UI
 streamlit>=1.40
