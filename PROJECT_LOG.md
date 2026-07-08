@@ -31,7 +31,17 @@ the document each answer came from.
   - `tests/test_loader.py`: 5 tests, all passing
     (run with `.venv/bin/python -m pytest` from `rag-document-qa/`)
   - Pinned installed deps in requirements.txt
-- [ ] Step 3 — Chunking (split documents into pieces)
+- [x] **Step 3 — Chunking** (2026-07-03)
+  - `src/config.py`: first `Settings` (pydantic-settings), loads
+    `chunk_size`/`chunk_overlap` from `.env` with defaults 1000/200
+  - `src/chunker.py`: `chunk_documents()` wraps
+    `RecursiveCharacterTextSplitter`, `add_start_index=True` so every chunk
+    knows its exact character offset in the source page
+  - `tests/test_chunker.py`: 6 passing tests, including one real nuance
+    found while testing — overlap is best-effort (splitter won't break a
+    sentence mid-word to satisfy it), so a boundary can occasionally have
+    zero overlap; verified only whitespace is ever skipped, never content
+  - All 11 tests (loader + chunker) passing
 - [ ] Step 4 — Embeddings + ChromaDB (store chunks as vectors)
 - [ ] Step 5 — Retrieval (find relevant chunks for a question)
 - [ ] Step 6 — Answer generation with citations (LLM call)
@@ -42,15 +52,15 @@ the document each answer came from.
 
 ## Currently in progress
 
-Nothing — Step 2 is complete and pushed.
+Nothing — Step 3 is complete and pushed.
 
 ## Next step
 
-**Step 3: Chunking (`src/chunker.py`).** Split loaded Documents into chunks
-with `RecursiveCharacterTextSplitter` (chunk_size=1000, chunk_overlap=200).
-This step also introduces `src/config.py` (pydantic-settings), since chunk
-size / overlap are its first real settings. Verify metadata survives the
-split; print example chunks.
+**Step 4: Embeddings + vector store (`src/vectorstore.py`).** Turn chunks
+into embeddings and store them in a persistent ChromaDB collection. Add
+`persist_directory` and embedding-model settings to `config.py`. Ingest
+must be idempotent (deterministic IDs from hash of source+page+chunk
+index) so re-uploading the same file doesn't duplicate chunks.
 
 ## Decisions made (and why)
 
@@ -64,6 +74,8 @@ split; print example chunks.
 | 2026-07-03 | Loader normalizes metadata to `source` (filename) + `page` (1-based) only | Citations need exactly these two. Converting pypdf's 0-based page once at the boundary avoids "+1" scattered downstream. Txt files omit `page` (ChromaDB can't store None). |
 | 2026-07-03 | `config.py` deferred to Step 3 | No code reads any setting yet; chunk_size/overlap will be its first real consumers. |
 | 2026-07-03 | Sample PDF has distinct facts per page | Lets us ask a test question later and *know* which page retrieval should return — retrieval quality becomes verifiable by eye. |
+| 2026-07-03 | `config.py` fields added incrementally, one step at a time | Only `chunk_size`/`chunk_overlap` exist so far because they're the only settings anything reads. Adding unused fields (top_k, model name) now would be speculative config with no consumer — same reasoning as deferring config.py itself in Step 2. |
+| 2026-07-03 | `add_start_index=True` on the splitter | Free flag, gives every chunk an exact character offset in its source page — strengthens the citation metadata from Step 2 at no extra cost. |
 
 ## Session-start ritual (for Claude)
 

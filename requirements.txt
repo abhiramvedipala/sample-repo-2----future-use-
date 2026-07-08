@@ -10,6 +10,12 @@ langchain-community==0.4.2
 # PDF text extraction (used by PyPDFLoader)
 pypdf==6.14.2
 
+# Splits Documents into chunks (used by src/chunker.py)
+langchain-text-splitters==1.1.2
+
+# Typed settings loaded from .env (used by src/config.py)
+pydantic-settings==2.14.2
+
 # Loads API keys from a local .env file into environment variables
 python-dotenv==1.2.2
 
