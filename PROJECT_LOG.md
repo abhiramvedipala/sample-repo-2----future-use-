@@ -104,7 +104,26 @@ the document each answer came from.
     Abhiram, deferred to whenever a key is available
   - All 22 tests (loader + chunker + vectorstore + retriever + qa_chain)
     passing
-- [ ] Step 7 — Citations (structured sources: filename, page, snippet)
+- [x] **Step 7 — Citations** (2026-07-06)
+  - `src/qa_chain.py`: `answer_question()` now returns an `Answer` dataclass
+    (`text: str`, `sources: list[Source]`) instead of a plain string.
+    `Source` = `{source, page, snippet, score}`, built by `_build_sources()`
+    straight from retrieval metadata — never parsed or trusted from the
+    LLM's own generated text. `SNIPPET_MAX_CHARS = 300` caps the citation
+    snippet length (a display constant, not a `config.py` setting — no
+    real reason to tune it)
+  - `tests/test_qa_chain.py`: updated for the new return shape (5 passing
+    tests total). Added
+    `test_sources_come_from_retrieval_metadata_not_the_llm`: the fake LLM's
+    text claims a bogus source, and the test proves `result.sources` is
+    unaffected by that — sources are computed purely from retrieval,
+    independent of whatever the model says
+  - Live demo (mocked LLM, same reason as Step 6 — no real key yet): asked
+    "Who patented an early espresso machine?", got back an answer plus 2
+    machine-readable sources (`coffee_history.pdf` pages 3 and 1, with
+    scores and text snippets) — exactly the shape Step 8's UI will render
+  - All 23 tests (loader + chunker + vectorstore + retriever + qa_chain)
+    passing
 - [ ] Step 8 — Streamlit UI
 - [ ] Step 9 — Polish: README, sample docs, error handling
 
@@ -112,21 +131,23 @@ the document each answer came from.
 
 ## Currently in progress
 
-Step 6's code is complete, tested (mocked LLM), and pushed. **Outstanding:**
-a live end-to-end run with a real `ANTHROPIC_API_KEY` hasn't happened yet —
-do that before fully closing out Step 6, whenever a key is available on
-whichever device we're on.
+Steps 6 and 7's code is complete, tested (mocked LLM), and pushed.
+**Outstanding:** a live end-to-end run with a real `ANTHROPIC_API_KEY`
+hasn't happened yet — do that before fully closing out Steps 6 and 7,
+whenever a key is available on whichever device we're on.
 
 ## Next step
 
-**Step 7: Citations (`src/qa_chain.py`, extended).** Change
-`answer_question`'s return value from a plain string to a structured
-result carrying the answer text plus a list of sources (filename, page,
-chunk snippet, score) pulled straight from the retrieval metadata Step 6
-already has in hand — not asked of the LLM. Then, whenever a real
-`ANTHROPIC_API_KEY` is available: run one live end-to-end question against
-the sample docs to verify Step 6 + 7 together before calling either fully
-done.
+**Step 8: Streamlit UI (`app/main.py`).** File uploader (PDF/txt, with
+type/size validation) → "ingest" button with a spinner → chat-style Q&A
+using `st.chat_message` and `session_state` for history. Each answer shows
+an expandable "Sources" section (now trivial — `Answer.sources` already has
+everything needed). Stream the LLM response token-by-token if
+`langchain-anthropic` supports it. Handle edge cases: no document
+uploaded, empty question, missing API key, API failure. Also: whenever a
+real `ANTHROPIC_API_KEY` is available, run one live end-to-end question
+against the sample docs to verify Steps 6+7 together before calling
+either fully done (still outstanding).
 
 ## Decisions made (and why)
 
@@ -149,6 +170,8 @@ done.
 | 2026-07-06 | `answer_question()` returns plain text in Step 6; sources deferred to Step 7 | Retrieval metadata needed for citations is already available in this step, but returning it now would blend two roadmap steps into one and skip the checkpoint in between. Keeping Step 6 to grounding/generation only, and Step 7 to restructuring the return value into answer+sources, keeps each step small and independently explainable. |
 | 2026-07-06 | Step 6's LLM call is tested with a mocked `FakeLLM`, not a real Anthropic API call | No API key was available in this environment. Mocking lets the prompt-building and error-handling logic be fully tested (fast, free, deterministic) without blocking on key setup. Explicitly tracked as outstanding: a real end-to-end run is still owed before Step 6 is considered fully verified, not just unit-tested. |
 | 2026-07-06 | Broad `except Exception` around the Anthropic API call | This is a boundary to a third-party network service; failures can originate from auth, rate limits, network drops, or timeouts — layers we don't control and shouldn't need to enumerate individually. The one thing that matters at this boundary is: never show a raw traceback to the user, always show an actionable message. |
+| 2026-07-06 | Citations built from retrieval metadata (`_build_sources()`), never parsed from the LLM's answer text | Asking an LLM to state its own sources means trusting it to correctly recall/transcribe a filename and page number inside generated text — a second opportunity to hallucinate, layered on top of the first. Metadata attached in Step 2 and carried through Steps 3-5 can't be wrong this way, because it's copied, never regenerated. Proved directly with a test where the fake LLM's text names a source that doesn't exist, and `result.sources` is unaffected. |
+| 2026-07-06 | `SNIPPET_MAX_CHARS = 300` is a plain module constant in `qa_chain.py`, not a `config.py` setting | It's a display-formatting choice (how much text to show under an expandable "Sources" section later), not a pipeline behavior a user would realistically want to tune per environment — unlike `chunk_size` or `top_k`, which directly change retrieval/generation quality. |
 
 ## Session-start ritual (for Claude)
 

@@ -52,7 +52,8 @@ def test_no_context_skips_llm_and_returns_i_dont_know(tmp_path, monkeypatch):
 
     result = answer_question("Who invented espresso?")
 
-    assert result == "I don't know based on this document."
+    assert result.text == "I don't know based on this document."
+    assert result.sources == []
 
 
 def test_prompt_is_grounded_and_context_is_labeled_with_source(
@@ -76,17 +77,39 @@ def test_answer_question_returns_the_llms_response_text(tmp_path, monkeypatch):
     fake = FakeLLM(content="Luigi Bezzera patented an early espresso machine in 1901.")
     monkeypatch.setattr(qa_chain, "get_llm", lambda: fake)
 
-    result = answer_question("Who patented an early espresso machine?")
+    result = answer_question("Who patented an early espresso machine?", k=2)
 
-    assert result == "Luigi Bezzera patented an early espresso machine in 1901."
+    assert result.text == "Luigi Bezzera patented an early espresso machine in 1901."
 
 
-def test_llm_failure_returns_a_clean_message_not_a_traceback(tmp_path, monkeypatch):
+def test_sources_come_from_retrieval_metadata_not_the_llm(tmp_path, monkeypatch):
+    _ingest_sample_docs(monkeypatch, tmp_path, "test_qa_sources")
+    # The fake LLM's text claims a source that doesn't exist. If our
+    # sources list ever picked this up, that would mean citations are
+    # being parsed out of the LLM's own words -- exactly what the roadmap
+    # says NOT to do (a second chance for the model to hallucinate a wrong
+    # citation, on top of the answer itself).
+    fake = FakeLLM(content="According to made_up_file.pdf, page 99, ...")
+    monkeypatch.setattr(qa_chain, "get_llm", lambda: fake)
+
+    result = answer_question("Who patented an early espresso machine?", k=2)
+
+    assert len(result.sources) == 2
+    top_source = result.sources[0]
+    assert top_source.source == "coffee_history.pdf"
+    assert top_source.page == 3
+    assert 0.0 <= top_source.score <= 1.0
+    assert top_source.snippet.startswith("A Short History of Coffee - Page 3")
+    assert all(s.source != "made_up_file.pdf" for s in result.sources)
+
+
+def test_llm_failure_returns_a_clean_message_and_no_sources(tmp_path, monkeypatch):
     _ingest_sample_docs(monkeypatch, tmp_path, "test_qa_error")
     fake = FakeLLM(raise_exc=TimeoutError("connection timed out"))
     monkeypatch.setattr(qa_chain, "get_llm", lambda: fake)
 
     result = answer_question("Who patented an early espresso machine?")
 
-    assert "couldn't get an answer" in result
-    assert "TimeoutError" in result
+    assert "couldn't get an answer" in result.text
+    assert "TimeoutError" in result.text
+    assert result.sources == []
