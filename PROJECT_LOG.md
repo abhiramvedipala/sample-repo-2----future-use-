@@ -5,6 +5,35 @@
 > recent git log, then confirming the state with Abhiram before continuing.
 > Update this file after every step.
 
+## ⚠️ Session safety rule (read this first, every session)
+
+**FIRST ACTION OF EVERY SESSION: run `pwd` and `git remote -v` before touching
+any files.** If the folder or repo doesn't match expectations (wrong repo,
+uncommitted changes you don't recognize, wrong remote), **stop and ask before
+doing anything else.** This rule exists because of a real incident: an earlier
+session did meaningful work in the wrong directory before the mismatch was
+caught. Confirm the ground you're standing on before you build on it.
+
+## 📦 Repo migration note (2026-07-14)
+
+This project was originally built on a branch (`claude/rag-qa-project-init-g7rnex`)
+inside Abhiram's old `ai-educuation-tech` website repo. Every commit there was
+authored as `Claude <noreply@anthropic.com>` instead of Abhiram, so none of
+it counted toward his GitHub contributions, and it was mixed in with an
+unrelated project.
+
+**Fix:** all 8 completed steps were rebuilt as 8 fresh commits — same real
+code, same logic, correct authorship (`Abhiram Reddy Vedipala
+<abhiramreddy.vedipala@gmail.com>` on every commit, verified via
+`git log --format='%h %an %ae %s'`) — and pushed to this repo:
+
+**github.com/abhiramvedipala/sample-repo-2----future-use-**
+
+The old branch in `ai-educuation-tech` was left untouched (not deleted, not
+modified) — this repo is the project's real home going forward. All future
+work happens here, on `main`, straight commits (no side branches unless
+asked).
+
 ## What we're building
 
 A Streamlit app where a user uploads a document (PDF or text), the app splits
@@ -173,11 +202,13 @@ the document each answer came from.
 
 ## Currently in progress
 
-Step 8's code is complete, tested (unit tests + live Playwright browser
-run), and pushed. **Outstanding:** a live end-to-end run with a real
-`ANTHROPIC_API_KEY` still hasn't happened — do that (in the browser, not
-just a script) before fully closing out Steps 6, 7, and 8, whenever a key
-is available on whichever device we're on.
+**All 8 build steps are done and pushed to this repo's `main` branch,
+correctly authored.** Nothing is in progress right now — waiting on Abhiram's
+go-ahead for Step 9.
+
+**Still outstanding from Steps 6-8:** a live end-to-end run with a real
+`ANTHROPIC_API_KEY` (in the browser, not just a script) hasn't happened yet.
+Step 9 is the natural place to close this out.
 
 ## Next step
 
@@ -217,6 +248,7 @@ outstanding item from Steps 6-8: the first real (non-mocked) Claude call.
 | 2026-07-06 | "No document ingested" is checked explicitly in the UI, before calling `stream_answer` at all, rather than relying on qa_chain's own empty-retrieval "I don't know" fallback | The two situations are semantically different even though qa_chain's fallback would technically handle both: "the document doesn't say" (a legitimate grounded non-answer) vs. "there is no document to search" (a setup problem). Conflating them would confuse a first-time user into thinking something is broken with a real document. |
 | 2026-07-06 | Added `stream_answer()` alongside `answer_question()` instead of replacing it | Streaming needs a generator (`_tokens()`), which changes the calling contract (caller must fully drain it) in a way that would be a regression for any test or script wanting a plain string back. Keeping both means Step 6/7's existing tests and demo scripts still work unchanged, and the UI opts into streaming specifically. |
 | 2026-07-06 | **Bug found via live browser testing, not caught by unit tests**: `streamlit run app/main.py` needs an explicit `sys.path` fix for `src` imports to resolve | Streamlit sets the *script's own directory* as the import root, not the invocation directory — so `from src.xxx import ...` works under pytest/a plain shell (run from `rag-document-qa/`) but fails under `streamlit run app/main.py`. No unit test would have caught this since tests don't launch Streamlit; caught by actually running the app in a browser via Playwright, which is why that step wasn't skipped. |
+| 2026-07-14 | Migrated the whole project to a fresh repo (`sample-repo-2----future-use-`), history rebuilt with correct authorship | Old commits were authored as `Claude <noreply@anthropic.com>`, not Abhiram — none counted as his GitHub contributions, and the project was mixed into an unrelated website repo. All 8 steps' real code/logic was preserved exactly; only the commit metadata (author/committer) and repo location changed. Old branch left untouched as a historical backup. |
 
 ## Session-start ritual (for Claude)
 
