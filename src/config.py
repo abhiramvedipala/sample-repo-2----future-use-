@@ -34,16 +34,31 @@ class Settings(BaseSettings):
     # Retrieval (src/retriever.py): how many chunks to fetch per question.
     top_k: int = 4
 
-    # Answer generation (src/qa_chain.py)
+    # Answer generation (src/qa_chain.py, src/llm_provider.py)
+    # Which backend answers questions: "anthropic" (hosted, paid), "groq"
+    # (hosted, free tier, fast), or "ollama" (local, free, needs `ollama
+    # serve` running). Defaults to "anthropic" so existing setups with
+    # ANTHROPIC_API_KEY configured keep working unchanged.
+    llm_provider: str = "anthropic"
+
     anthropic_api_key: str | None = None
     # Haiku: fast and cheap. This task is mostly "read the provided context
     # and answer honestly" rather than open-ended reasoning, so it doesn't
     # need a larger model's extra capability — swap to a Sonnet model here
     # for harder documents without touching qa_chain.py.
     llm_model: str = "claude-haiku-4-5-20251001"
+
+    # Ollama (local, free): runs entirely on this machine via `ollama serve`.
+    ollama_model: str = "llama3.1"
+    ollama_base_url: str = "http://localhost:11434"
+
+    # Groq (hosted, free tier): OpenAI-compatible API, very fast inference.
+    groq_model: str = "llama-3.1-8b-instant"
+    groq_api_key: str | None = None
+
     # 0 = always pick the most likely next token (deterministic-ish output).
     # Grounded factual Q&A should give the same answer to the same question
-    # every time, not vary creatively run to run.
+    # every time, not vary creatively run to run. Shared across providers.
     llm_temperature: float = 0.0
     llm_timeout_seconds: float = 30.0
 

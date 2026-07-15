@@ -1,4 +1,4 @@
-"""Grounded answer generation: ask Claude to answer using ONLY retrieved chunks.
+"""Grounded answer generation: ask the configured LLM to answer using ONLY retrieved chunks.
 
 This is the "G" in RAG (Retrieval-Augmented Generation) — the first step
 that actually calls a large language model. Everything before this
@@ -21,11 +21,10 @@ invent a plausible-sounding answer rather than leave the field blank.
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from langchain_anthropic import ChatAnthropic
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from src.config import settings
+from src.llm_provider import get_llm
 from src.retriever import retrieve
 
 # How much of a chunk's text to show as its citation "snippet." A display
@@ -120,15 +119,6 @@ def _build_sources(chunks_with_scores: list[tuple[Document, float]]) -> list[Sou
             )
         )
     return sources
-
-
-def get_llm() -> ChatAnthropic:
-    return ChatAnthropic(
-        model=settings.llm_model,
-        api_key=settings.anthropic_api_key,
-        temperature=settings.llm_temperature,
-        timeout=settings.llm_timeout_seconds,
-    )
 
 
 def _error_message(exc: Exception) -> str:

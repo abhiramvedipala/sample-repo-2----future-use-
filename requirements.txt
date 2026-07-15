@@ -32,8 +32,13 @@ langchain-chroma==1.1.0
 langchain-huggingface==1.2.2
 sentence-transformers==5.6.0
 
-# LLM provider (Claude), used for grounded answer generation (src/qa_chain.py)
+# LLM providers (src/llm_provider.py) -- pick one via LLM_PROVIDER in .env.
+# Anthropic (existing setup): hosted, small per-token cost.
 langchain-anthropic==1.4.8
+# Ollama: runs locally via `ollama serve`, free, no API key, no network call.
+langchain-ollama==1.1.0
+# Groq: hosted, free tier, very fast inference. Needs GROQ_API_KEY.
+langchain-groq==1.1.3
 
 # Web UI (app/main.py)
 streamlit==1.59.0

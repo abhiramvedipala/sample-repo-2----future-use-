@@ -196,6 +196,49 @@ the document each answer came from.
     `tests/test_vectorstore.py`: 1 new test for `document_count()` (4
     total). All 29 tests passing
   - Streamlit pinned to the installed version (1.59.0) in `requirements.txt`
+- [x] **Multi-provider LLM support** (2026-07-14, out of step order — Abhiram
+  asked for it directly)
+  - `src/llm_provider.py`: new `get_llm()` routes on `settings.llm_provider`
+    to `ChatOllama` (local, free, `http://localhost:11434`, model
+    `llama3.1`), `ChatGroq` (hosted free tier, model `llama-3.1-8b-instant`,
+    key from `GROQ_API_KEY`), or `ChatAnthropic` (existing Step 6 setup,
+    default — keeps old `.env` files working unchanged). Each provider's
+    import is deferred into its branch, same pattern as
+    `vectorstore.get_embedding_function()`, so picking one doesn't require
+    the other two packages installed
+  - `src/qa_chain.py`'s own `get_llm()` deleted; it now imports
+    `get_llm` from `src/llm_provider.py`. Existing tests
+    (`monkeypatch.setattr(qa_chain, "get_llm", fake)`) needed no changes —
+    a `from x import y` binding is still a settable module attribute
+  - `src/config.py`: added `llm_provider` (default `"anthropic"`),
+    `ollama_model`/`ollama_base_url`, `groq_model`/`groq_api_key`
+  - Embeddings: no code change needed — `EMBEDDING_PROVIDER` has defaulted
+    to `"local"` (free, offline sentence-transformers) since Step 4
+  - `tests/test_llm_provider.py`: 4 new tests, one per provider (construction
+    only — no network call needed to verify routing) plus the unknown-provider
+    error. 33 tests passing total
+  - **Verified live, both new providers, real network calls**, not just
+    unit tests: ran the real loader → chunker → vectorstore → qa_chain
+    pipeline against the real sample PDF with `LLM_PROVIDER=ollama`
+    (`ollama serve` already running locally, `llama3.1` already pulled)
+    and again with `LLM_PROVIDER=groq` (real `GROQ_API_KEY`). Both returned
+    the correct grounded answer ("Luigi Bezzera patented an early espresso
+    machine in 1901.") with matching citations/scores
+  - **Security note**: Abhiram's real Groq key was pasted directly into
+    chat text (glued onto the end of the prompt with no separator — almost
+    certainly an accidental clipboard paste, not intentional). Used once,
+    locally, in a `.env` that was never staged/committed (confirmed via
+    `git check-ignore -v .env` before use and `git status` after), then
+    deleted from disk immediately after the live test above. **Flagged to
+    Abhiram to rotate that key in the Groq console regardless** — it was
+    exposed in plaintext chat/session logs, which is enough reason to
+    rotate even though it was never committed to git
+  - `.env.example`: documented all three providers (`LLM_PROVIDER` switch,
+    which key each needs, where to get it); `requirements.txt` pinned
+    `langchain-ollama==1.1.0`, `langchain-groq==1.1.3`; `README.md` setup
+    section rewritten with a provider comparison table. Also fixed a stale
+    `cd rag-document-qa` in the README's setup command — left over from
+    before the repo migration flattened the project to repo root
 - [ ] Step 9 — Polish: README, sample docs, error handling
 
 *(Steps 2–9 are a rough map, not a contract — we may reorder or split them.)*
@@ -248,6 +291,7 @@ outstanding item from Steps 6-8: the first real (non-mocked) Claude call.
 | 2026-07-06 | "No document ingested" is checked explicitly in the UI, before calling `stream_answer` at all, rather than relying on qa_chain's own empty-retrieval "I don't know" fallback | The two situations are semantically different even though qa_chain's fallback would technically handle both: "the document doesn't say" (a legitimate grounded non-answer) vs. "there is no document to search" (a setup problem). Conflating them would confuse a first-time user into thinking something is broken with a real document. |
 | 2026-07-06 | Added `stream_answer()` alongside `answer_question()` instead of replacing it | Streaming needs a generator (`_tokens()`), which changes the calling contract (caller must fully drain it) in a way that would be a regression for any test or script wanting a plain string back. Keeping both means Step 6/7's existing tests and demo scripts still work unchanged, and the UI opts into streaming specifically. |
 | 2026-07-06 | **Bug found via live browser testing, not caught by unit tests**: `streamlit run app/main.py` needs an explicit `sys.path` fix for `src` imports to resolve | Streamlit sets the *script's own directory* as the import root, not the invocation directory — so `from src.xxx import ...` works under pytest/a plain shell (run from `rag-document-qa/`) but fails under `streamlit run app/main.py`. No unit test would have caught this since tests don't launch Streamlit; caught by actually running the app in a browser via Playwright, which is why that step wasn't skipped. |
+| 2026-07-14 | `llm_provider` defaults to `"anthropic"`, not `"ollama"` or `"groq"` | Nothing else changed about how existing `.env` files behave: anyone with `ANTHROPIC_API_KEY` already set keeps working with zero edits. Free/local is opt-in via `LLM_PROVIDER=ollama` or `=groq`, not a silent default swap. |
 | 2026-07-14 | Migrated the whole project to a fresh repo (`sample-repo-2----future-use-`), history rebuilt with correct authorship | Old commits were authored as `Claude <noreply@anthropic.com>`, not Abhiram — none counted as his GitHub contributions, and the project was mixed into an unrelated website repo. All 8 steps' real code/logic was preserved exactly; only the commit metadata (author/committer) and repo location changed. Old branch left untouched as a historical backup. |
 
 ## Session-start ritual (for Claude)
