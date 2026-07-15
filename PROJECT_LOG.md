@@ -31,8 +31,19 @@ code, same logic, correct authorship (`Abhiram Reddy Vedipala
 
 The old branch in `ai-educuation-tech` was left untouched (not deleted, not
 modified) — this repo is the project's real home going forward. All future
-work happens here, on `main`, straight commits (no side branches unless
-asked).
+work happens here.
+
+## 🔀 Git workflow rules (2026-07-15 — supersedes the old "straight commits on main" note)
+
+- **Never commit directly to `main`.** No exceptions, even for tiny changes.
+- Every task gets its own branch first: `git checkout -b feat/<short-description>`
+  (or `fix/`, `chore/`, `docs/`, `refactor/`).
+- Conventional commit messages (`feat:`, `fix:`, `docs:`, ...).
+- When done: push the branch and open a PR with
+  `gh pr create --title "..." --body "..."` — the body must say what changed,
+  why, and how it was tested.
+- **Ask Abhiram before merging — never merge without his confirmation.**
+  After approval: `gh pr merge --squash --delete-branch`.
 
 ## What we're building
 
@@ -300,4 +311,7 @@ outstanding item from Steps 6-8: the first real (non-mocked) Claude call.
 2. Run `git log --oneline -10` to see recent commits.
 3. Summarize where we left off and confirm with Abhiram before writing code.
 4. Work **one step at a time**, explain new concepts before using them,
-   commit + push after every meaningful step, and update this file.
+   and update this file after every meaningful step.
+5. Follow the git workflow rules at the top of this file: branch per task,
+   conventional commits, PR with a real description, and never merge
+   without Abhiram's approval.
